@@ -36,7 +36,18 @@ public sealed class MainForm : Form
     private const int DWMSBT_TRANSIENTWINDOW = 3; // Acrylic
 
     private const int WM_NCLBUTTONDOWN = 0xA1;
+    private const int WM_NCHITTEST = 0x84;
     private const int HTCAPTION = 0x2;
+    private const int HTLEFT = 10;
+    private const int HTRIGHT = 11;
+    private const int HTTOP = 12;
+    private const int HTTOPLEFT = 13;
+    private const int HTTOPRIGHT = 14;
+    private const int HTBOTTOM = 15;
+    private const int HTBOTTOMLEFT = 16;
+    private const int HTBOTTOMRIGHT = 17;
+    private const int ResizeBorder = 6;
+    private readonly string _boundsPath;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct MARGINS
@@ -71,17 +82,20 @@ public sealed class MainForm : Form
         _wwwrootDir = Path.Combine(_appDir, "wwwroot");
         _dataDir = Path.Combine(_appDir, "data");
         _backupStartupDir = Path.Combine(_dataDir, "startup_backup");
+        _boundsPath = Path.Combine(_dataDir, "window_bounds.json");
         Directory.CreateDirectory(_dataDir);
         Directory.CreateDirectory(_backupStartupDir);
 
         Text = "Startup Catcher";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         FormBorderStyle = FormBorderStyle.None;
-        Width = 600;
-        Height = 620;
+        Padding = new Padding(ResizeBorder);
+        Width = 640;
+        Height = 680;
         MinimumSize = new Size(480, 500);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(40, 46, 54);
+        RestoreWindowBounds();
 
         ApplyWindows11GlassStyle();
 
@@ -92,7 +106,81 @@ public sealed class MainForm : Form
         };
         Controls.Add(_webView);
 
+        Resize += (_, _) =>
+        {
+            Padding = WindowState == FormWindowState.Maximized
+                ? Padding.Empty
+                : new Padding(ResizeBorder);
+        };
+        ResizeEnd += (_, _) => SaveWindowBounds();
+        FormClosing += (_, _) => SaveWindowBounds();
+
         Load += async (_, _) => await InitializeWebViewAsync();
+    }
+
+    private void RestoreWindowBounds()
+    {
+        try
+        {
+            if (!File.Exists(_boundsPath)) return;
+            var json = File.ReadAllText(_boundsPath);
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
+            if (root.TryGetProperty("width", out var wEl) && wEl.TryGetInt32(out var w))
+                Width = Math.Clamp(w, MinimumSize.Width, wa.Width);
+            if (root.TryGetProperty("height", out var hEl) && hEl.TryGetInt32(out var h))
+                Height = Math.Clamp(h, MinimumSize.Height, wa.Height);
+            if (root.TryGetProperty("maximized", out var mEl) && mEl.ValueKind == JsonValueKind.True)
+            {
+                WindowState = FormWindowState.Maximized;
+                Padding = Padding.Empty;
+            }
+        }
+        catch { /* ignore corrupted bounds */ }
+    }
+
+    private void SaveWindowBounds()
+    {
+        try
+        {
+            var isMax = WindowState == FormWindowState.Maximized;
+            var bounds = isMax ? RestoreBounds : Bounds;
+            var data = new
+            {
+                width = Math.Max(MinimumSize.Width, bounds.Width),
+                height = Math.Max(MinimumSize.Height, bounds.Height),
+                maximized = isMax
+            };
+            File.WriteAllText(_boundsPath, JsonSerializer.Serialize(data));
+        }
+        catch { /* ignore */ }
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WM_NCHITTEST && WindowState == FormWindowState.Normal)
+        {
+            var screenPoint = new Point(
+                (short)(m.LParam.ToInt64() & 0xFFFF),
+                (short)((m.LParam.ToInt64() >> 16) & 0xFFFF));
+            var clientPoint = PointToClient(screenPoint);
+
+            bool left = clientPoint.X <= ResizeBorder;
+            bool right = clientPoint.X >= ClientSize.Width - ResizeBorder;
+            bool top = clientPoint.Y <= ResizeBorder;
+            bool bottom = clientPoint.Y >= ClientSize.Height - ResizeBorder;
+
+            if (top && left) { m.Result = (IntPtr)HTTOPLEFT; return; }
+            if (top && right) { m.Result = (IntPtr)HTTOPRIGHT; return; }
+            if (bottom && left) { m.Result = (IntPtr)HTBOTTOMLEFT; return; }
+            if (bottom && right) { m.Result = (IntPtr)HTBOTTOMRIGHT; return; }
+            if (left) { m.Result = (IntPtr)HTLEFT; return; }
+            if (right) { m.Result = (IntPtr)HTRIGHT; return; }
+            if (top) { m.Result = (IntPtr)HTTOP; return; }
+            if (bottom) { m.Result = (IntPtr)HTBOTTOM; return; }
+        }
+        base.WndProc(ref m);
     }
 
     private void ApplyWindows11GlassStyle()
@@ -184,7 +272,7 @@ public sealed class MainForm : Form
     private static string GetCurrentAppVersion()
     {
         var ver = Assembly.GetExecutingAssembly().GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.0.1";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.0.2";
     }
 
     private async Task HandleAsyncActionAsync(string requestId, string action, JsonElement payload)

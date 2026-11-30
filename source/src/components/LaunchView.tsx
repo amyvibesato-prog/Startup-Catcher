@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { AlertCircle, CheckCircle2, FolderOpen, MinusCircle, Play, Plus, RefreshCw } from 'lucide-react';
 import type { StartupApp, StatusFeedback } from '../types/startup';
 import { areAllAppsSelected, getSelectedApps } from '../utils/startupState';
@@ -9,6 +10,7 @@ interface LaunchViewProps {
   isRefreshing?: boolean;
   onRefresh?: () => void;
   onToggleApp: (id: string) => void;
+  onMoveApp?: (fromIndex: number, toIndex: number) => void;
   onToggleAll: () => void;
   onLaunchSelected: () => void;
   onSkipAll: () => void;
@@ -21,11 +23,14 @@ export function LaunchView({
   isRefreshing = false,
   onRefresh,
   onToggleApp,
+  onMoveApp,
   onToggleAll,
   onLaunchSelected,
   onSkipAll,
   onOpenMenu,
 }: LaunchViewProps) {
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
   const selectedApps = getSelectedApps(apps);
   const selectedCount = selectedApps.length;
   const allSelected = areAllAppsSelected(apps);
@@ -34,7 +39,7 @@ export function LaunchView({
   return (
     <section
       aria-label="Запуск програм зараз"
-      className="flex flex-col"
+      className="flex h-full min-h-0 flex-col"
     >
       {/* Top prompt & Select All / Deselect All toggle */}
       <div className="mb-3 flex items-center justify-between gap-3 px-0.5">
@@ -126,10 +131,38 @@ export function LaunchView({
       ) : (
         <div
           data-testid="startup-app-list"
-          className="sc-scroll max-h-[344px] space-y-2.5 overflow-y-auto pr-1 pb-0.5"
+          className="sc-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1 pb-0.5"
         >
-          {apps.map((app) => (
-            <AppRow key={app.id} app={app} onToggle={onToggleApp} />
+          {apps.map((app, idx) => (
+            <AppRow
+              key={app.id}
+              app={app}
+              index={idx}
+              total={apps.length}
+              isDragging={dragIndex === idx}
+              isDragOver={overIndex === idx && dragIndex !== null && dragIndex !== idx}
+              onToggle={onToggleApp}
+              onMoveUp={onMoveApp ? () => onMoveApp(idx, idx - 1) : undefined}
+              onMoveDown={onMoveApp ? () => onMoveApp(idx, idx + 1) : undefined}
+              onDragStart={onMoveApp ? (i) => setDragIndex(i) : undefined}
+              onDragOver={onMoveApp ? (i) => setOverIndex(i) : undefined}
+              onDragLeave={onMoveApp ? () => setOverIndex(null) : undefined}
+              onDrop={
+                onMoveApp
+                  ? (targetIdx) => {
+                      if (dragIndex !== null && dragIndex !== targetIdx) {
+                        onMoveApp(dragIndex, targetIdx);
+                      }
+                      setDragIndex(null);
+                      setOverIndex(null);
+                    }
+                  : undefined
+              }
+              onDragEnd={() => {
+                setDragIndex(null);
+                setOverIndex(null);
+              }}
+            />
           ))}
         </div>
       )}

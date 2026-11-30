@@ -334,6 +334,24 @@ export default function App() {
     setFeedback(null);
   };
 
+  const handleMoveApp = (fromIndex: number, toIndex: number) => {
+    setApps((prev) => {
+      if (
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= prev.length ||
+        toIndex >= prev.length ||
+        fromIndex === toIndex
+      ) {
+        return prev;
+      }
+      const next = [...prev];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
+  };
+
   const handleUpdateBaseColor = (patch: Partial<BaseWindowColor>) => {
     setTheme((prev) =>
       clampThemeConfig({
@@ -379,9 +397,9 @@ export default function App() {
           pendingInterceptCount={pendingInterceptCount}
         />
 
-        <div className="flex-1 overflow-y-auto px-4 pb-4">
+        <div className="flex-1 min-h-0 overflow-hidden px-4 pb-4">
           <div
-            className="h-full rounded-xl p-4 sm:p-5"
+            className="flex h-full min-h-0 flex-col rounded-xl p-4 sm:p-5"
             style={{
               backgroundColor: 'var(--sc-inner-bg)',
               border: '1px solid var(--sc-border-subtle)',
@@ -394,6 +412,7 @@ export default function App() {
                 isRefreshing={isScanning}
                 onRefresh={() => void refreshAutostart(true)}
                 onToggleApp={handleToggleApp}
+                onMoveApp={handleMoveApp}
                 onToggleAll={handleToggleAll}
                 onLaunchSelected={handleLaunchSelected}
                 onSkipAll={handleSkipAll}
@@ -473,6 +492,7 @@ export default function App() {
                   apps={apps}
                   feedback={feedback}
                   onToggleApp={handleToggleApp}
+                  onMoveApp={handleMoveApp}
                   onToggleAll={handleToggleAll}
                   onLaunchSelected={handleLaunchSelected}
                   onSkipAll={handleSkipAll}
